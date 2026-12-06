@@ -18,15 +18,53 @@
     <form method="get" action="{{ path('financeiro_index') }}" class="fin-periodo flex-wrap">
         <input type="hidden" name="aba" value="relatorio">
         <label for="mes_inicio" class="small text-muted">De</label>
-        <input type="date" id="mes_inicio" name="mes_inicio" value="{{ mes_inicio }}" class="form-control form-control-sm">
+        <input type="month" id="mes_inicio" name="mes_inicio" value="{{ mes_inicio }}" class="form-control form-control-sm">
         <label for="mes_fim" class="small text-muted">até</label>
-        <input type="date" id="mes_fim" name="mes_fim" value="{{ mes_fim }}" class="form-control form-control-sm">
+        <input type="month" id="mes_fim" name="mes_fim" value="{{ mes_fim }}" class="form-control form-control-sm">
         <button type="submit" class="btn btn-primary btn-sm">Aplicar período</button>
     </form>
     <a href="{{ path('financeiro_relatorio_export', {'mes_inicio': mes_inicio, 'mes_fim': mes_fim}) }}" class="btn btn-outline-success btn-sm">
         <i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Baixar Excel
     </a>
 </div>
+
+{% if resumo_formas_pagamento is defined and resumo_formas_pagamento.itens|length > 0 %}
+    <section class="mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap mb-2">
+            <div>
+                <h3 class="h5 mb-1">Recebimentos por forma de pagamento</h3>
+                <p class="text-muted small mb-0">Valores efetivamente registrados nas vendas do período, incluindo pagamentos divididos</p>
+            </div>
+            <strong class="h5 mb-0">Total: R$ {{ resumo_formas_pagamento.total|number_format(2, ',', '.') }}</strong>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered bg-white mb-0">
+                <thead class="thead-light">
+                    <tr>
+                        <th scope="col">Forma de pagamento</th>
+                        <th scope="col" class="text-center">Recebimentos</th>
+                        <th scope="col" class="text-right">Total recebido</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for forma in resumo_formas_pagamento.itens %}
+                        <tr>
+                            <td>{{ forma.forma_pagamento }}</td>
+                            <td class="text-center">{{ forma.quantidade }}</td>
+                            <td class="text-right font-weight-bold">R$ {{ forma.total|number_format(2, ',', '.') }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr class="font-weight-bold">
+                        <td colspan="2">Total recebido</td>
+                        <td class="text-right">R$ {{ resumo_formas_pagamento.total|number_format(2, ',', '.') }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </section>
+{% endif %}
 
 {% if relatorio|length > 0 %}
     <div class="table-responsive">

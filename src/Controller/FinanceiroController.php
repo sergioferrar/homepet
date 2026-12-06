@@ -87,9 +87,10 @@ class FinanceiroController extends DefaultController
                 break;
 
             case 'relatorio':
-                $dataInicio = new \DateTime($data['mes_inicio']);
-                $dataFim = (new \DateTime($data['mes_fim']))->modify('last day of this month');
+                $dataInicio = new \DateTime($data['mes_inicio'] . '-01');
+                $dataFim = (new \DateTime($data['mes_fim'] . '-01'))->modify('last day of this month');
                 $data['relatorio'] = $financeiroRepo->getRelatorioPorPeriodo($baseId, $dataInicio, $dataFim);
+                $data['resumo_formas_pagamento'] = $financeiroRepo->getResumoFormasPagamentoPeriodo($baseId, $dataInicio, $dataFim);
                 break;
 
             case 'inativos':
@@ -289,6 +290,7 @@ class FinanceiroController extends DefaultController
         $dataFim->modify('last day of this month');
 
         $relatorio = $financeiroRepo->getRelatorioPorPeriodo($baseId, $dataInicio, $dataFim);
+        $resumoFormas = $financeiroRepo->getResumoFormasPagamentoPeriodo($baseId, $dataInicio, $dataFim);
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -302,6 +304,26 @@ class FinanceiroController extends DefaultController
             $sheet->getStyle('A' . $row)->getNumberFormat()->setFormatCode('DD/MM/YYYY');
             $sheet->setCellValue('B' . $row, $item['total']);
             $row++;
+        }
+
+        // Segunda aba: total recebido por forma de pagamento.
+        $sheetFormas = $spreadsheet->createSheet();
+        $sheetFormas->setTitle('Formas de pagamento');
+        $sheetFormas->setCellValue('A1', 'Forma de pagamento');
+        $sheetFormas->setCellValue('B1', 'Quantidade de recebimentos');
+        $sheetFormas->setCellValue('C1', 'Total recebido');
+        $rowForma = 2;
+        foreach ($resumoFormas['itens'] as $forma) {
+            $sheetFormas->setCellValue('A' . $rowForma, $forma['forma_pagamento']);
+            $sheetFormas->setCellValue('B' . $rowForma, $forma['quantidade']);
+            $sheetFormas->setCellValue('C' . $rowForma, $forma['total']);
+            $rowForma++;
+        }
+        $sheetFormas->setCellValue('A' . $rowForma, 'TOTAL');
+        $sheetFormas->setCellValue('C' . $rowForma, $resumoFormas['total']);
+        $sheetFormas->getStyle('C2:C' . $rowForma)->getNumberFormat()->setFormatCode('R$ #,##0.00');
+        foreach (['A', 'B', 'C'] as $coluna) {
+            $sheetFormas->getColumnDimension($coluna)->setAutoSize(true);
         }
 
         $writer = new Xlsx($spreadsheet);

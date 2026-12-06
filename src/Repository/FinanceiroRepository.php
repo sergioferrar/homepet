@@ -85,6 +85,76 @@ return $financeiro; // Retorna um objeto válido
         return $stmt->fetchAllAssociative();
     }
 
+    /**
+     * Consolida os recebimentos por forma de pagamento no período.
+     * Vendas com pagamento dividido usam venda_pagamento; vendas antigas ou
+     * simples usam venda.metodo_pagamento e venda.total, sem duplicidade.
+     */
+    public function getResumoFormasPagamentoPeriodo(int $baseId, \DateTime $dataInicio, \DateTime $dataFim): array
+    {
+        $dataFimExclusiva = (clone $dataFim)->modify('+1 day')->setTime(0, 0, 0);
+
+        $sql = "SELECT forma_pagamento, SUM(valor) AS total, COUNT(*) AS quantidade
+                FROM (
+                    SELECT
+                        CASE
+                            WHEN LOWER(TRIM(metodo)) IN ('dinheiro', 'cash') THEN 'Dinheiro'
+                            WHEN LOWER(TRIM(metodo)) IN ('pix') THEN 'PIX'
+                            WHEN LOWER(TRIM(metodo)) IN ('debito', 'débito', 'cartao_debito', 'cartão débito', 'cartao de debito', 'cartão de débito') THEN 'Cartão de débito'
+                            WHEN LOWER(TRIM(metodo)) IN ('credito', 'crédito', 'cartao_credito', 'cartão crédito', 'cartao de credito', 'cartão de crédito') THEN 'Cartão de crédito'
+                            ELSE 'Não informado'
+                        END AS forma_pagamento,
+                        valor
+                    FROM (
+                        SELECT vp.metodo, vp.valor
+                        FROM homepet_{$baseId}.venda_pagamento vp
+                        INNER JOIN homepet_{$baseId}.venda v
+                            ON v.id = vp.venda_id
+                           AND v.estabelecimento_id = vp.estabelecimento_id
+                        WHERE vp.estabelecimento_id = :baseId
+                          AND v.data >= :dataInicio
+                          AND v.data < :dataFim
+                          AND v.status NOT IN ('Inativa', 'Pendente', 'Carrinho', 'Aberta', 'Cancelada')
+
+                        UNION ALL
+
+                        SELECT v.metodo_pagamento AS metodo, v.total AS valor
+                        FROM homepet_{$baseId}.venda v
+                        WHERE v.estabelecimento_id = :baseId
+                          AND v.data >= :dataInicio
+                          AND v.data < :dataFim
+                          AND v.status NOT IN ('Inativa', 'Pendente', 'Carrinho', 'Aberta', 'Cancelada')
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM homepet_{$baseId}.venda_pagamento vp2
+                              WHERE vp2.venda_id = v.id
+                                AND vp2.estabelecimento_id = v.estabelecimento_id
+                          )
+                    ) recebimentos
+                ) consolidados
+                GROUP BY forma_pagamento
+                ORDER BY FIELD(forma_pagamento, 'Dinheiro', 'PIX', 'Cartão de débito', 'Cartão de crédito', 'Não informado')";
+
+        $linhas = $this->conn->fetchAllAssociative($sql, [
+            'baseId' => $baseId,
+            'dataInicio' => $dataInicio->format('Y-m-d 00:00:00'),
+            'dataFim' => $dataFimExclusiva->format('Y-m-d 00:00:00'),
+        ]);
+
+        $totalGeral = 0.0;
+        foreach ($linhas as &$linha) {
+            $linha['total'] = (float) $linha['total'];
+            $linha['quantidade'] = (int) $linha['quantidade'];
+            $totalGeral += $linha['total'];
+        }
+        unset($linha);
+
+        return [
+            'itens' => $linhas,
+            'total' => $totalGeral,
+        ];
+    }
+
     public function getRelatorioPorPeriodo($baseId, \DateTime $dataInicio, \DateTime $dataFim): array
     {
         $sql = "SELECT DATE(f.data) as data, SUM(f.total) as total, p.nome AS pet_nome, c.nome AS cliente_nome
